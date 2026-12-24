@@ -1,6 +1,7 @@
 [run]
+branch = True
 source = dividend_stocks_filterer
 
 [report]
 show_missing = True
-fail_under = 95
+fail_under = 100

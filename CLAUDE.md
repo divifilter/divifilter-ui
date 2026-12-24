@@ -15,6 +15,9 @@ uvicorn dividend_stocks_filterer.app:app --host 0.0.0.0 --port 8080 --reload
 # Run all tests
 coverage run -m unittest
 
+# Also run the integration tests against a real MySQL (drops tables, so only use a throwaway server)
+TEST_MYSQL_HOST=127.0.0.1 python -m unittest
+
 # Lint (matches CI config)
 flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
 flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
@@ -49,7 +52,7 @@ GitHub Actions runs on push to main/master:
 2. Multi-arch Docker build (amd64/arm64) pushed to DockerHub
 3. Versioned image deployed to Northflank
 
-PR workflow runs tests and lint only.
+PR workflow runs tests and lint only. CI fails below 100% line and branch coverage (`.coveragerc`), runs the integration tests against a MySQL service, and runs the tests inside the Docker image.
 
 ## Code Style
 

@@ -13,6 +13,17 @@ jobs:
       matrix:
         python-version: [ "3.12", "3.13", "3.14", "3.15" ]
     container: python:${{ matrix.python-version }}
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: divifilter_test
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v7
       - name: Install dependencies
@@ -29,6 +40,8 @@ jobs:
       - name: Test
         run: |
           coverage run -m unittest
+        env:
+          TEST_MYSQL_HOST: mysql
       - name: Enforce coverage threshold
         run: |
           coverage report
@@ -47,3 +60,13 @@ jobs:
         run: pip-audit -r requirements.txt
       - name: Static security analysis (bandit)
         run: bandit -r dividend_stocks_filterer -ll
+
+  image_job:
+
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build image
+        run: docker build -t ci-image .
+      - name: Run the tests inside the image
+        run: docker run --rm --entrypoint python ci-image -m unittest

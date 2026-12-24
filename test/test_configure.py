@@ -1,5 +1,8 @@
+import json
 import os
+import tempfile
 import unittest
+from unittest.mock import patch
 from dividend_stocks_filterer.configure import read_configurations
 
 
@@ -62,3 +65,17 @@ class TestReadConfigurations(unittest.TestCase):
                 del os.environ["GA_MEASUREMENT_ID"]
             else:
                 os.environ["GA_MEASUREMENT_ID"] = original
+
+    def test_config_file_overrides_defaults(self):
+        with tempfile.TemporaryDirectory() as config_folder:
+            with open(os.path.join(config_folder, "config.json"), "w") as f:
+                json.dump({"db_host": "file-host", "db_port": 3307, "db_user": "file-user"}, f)
+            config = read_configurations(config_folder=config_folder)
+            self.assertEqual(config["db_host"], "file-host")
+            self.assertEqual(config["db_port"], 3307)
+            self.assertEqual(config["db_user"], "file-user")
+            self.assertEqual(config["db_schema"], "defaultdb")
+
+            # environment variables win over the file
+            with patch.dict(os.environ, {"DB_HOST": "env-host"}):
+                self.assertEqual(read_configurations(config_folder=config_folder)["db_host"], "env-host")
