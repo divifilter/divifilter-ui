@@ -130,7 +130,7 @@ class MysqlConnection:
             key_to_list (str): The column whose distinct values to return. Must be one of LISTABLE_COLUMNS.
 
         Returns:
-            list: Distinct values of the column.
+            list: Distinct values of the column, without NULL.
 
         Raises:
             ValueError: if key_to_list is not an allowlisted column.
@@ -139,7 +139,7 @@ class MysqlConnection:
             raise ValueError("Unsupported column for listing: {}".format(key_to_list))
 
         # key_to_list is constrained to the LISTABLE_COLUMNS allowlist above, so this is not an injection vector.
-        query = "SELECT DISTINCT `" + key_to_list + "` FROM dividend_data_table;"  # nosec B608
+        query = "SELECT DISTINCT `{0}` FROM dividend_data_table WHERE `{0}` IS NOT NULL;".format(key_to_list)  # nosec B608
 
         # Execute the query and fetch the results
         result = self.run_sql_query(query)
@@ -226,6 +226,7 @@ class MysqlConnection:
         ]
 
         # Add NOT IN clauses only if the exclusion lists are not empty, using one bound parameter per value.
+        # "NULL NOT IN (...)" is NULL rather than true, so stocks with an unknown value need the explicit IS NULL.
         for column, excluded_values in (
             ("Symbol", excluded_symbols),
             ("Sector", excluded_sectors),
@@ -233,7 +234,7 @@ class MysqlConnection:
         ):
             if excluded_values:
                 placeholders = ", ".join(["%s"] * len(excluded_values))
-                filter_query += "AND `{}` NOT IN ({}) ".format(column, placeholders)
+                filter_query += "AND (`{0}` NOT IN ({1}) OR `{0}` IS NULL) ".format(column, placeholders)
                 params.extend(excluded_values)
 
         # Add semicolon to the end of the query
