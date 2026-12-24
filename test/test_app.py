@@ -534,3 +534,98 @@ class TestApp(unittest.TestCase):
             "max_payout_ratio": 100.0,
         })
         self.assertIn("2 stock(s) found", response.text)
+
+    # ── Slider range clamping ─────────────────────────────────────────
+
+    def _ranges(self, **raw):
+        self.mock_mysql.min_max_all_values.return_value = {
+            **self.mock_mysql.min_max_all_values.return_value, **raw
+        }
+        return self.app_module.compute_ranges()
+
+    def test_outlier_stocks_do_not_blow_out_the_sliders(self):
+        ranges = self._ranges(
+            yield_max_raw=400.0, dgr3y_min=-900.0, dgr5y_max=900.0, chowder_max_raw=300.0,
+            fv_min_raw=-99.0, fv_max_raw=-5.0, pe_min_raw=-4000.0, pe_max_raw=4000.0,
+        )
+        self.assertEqual(ranges["yield_max"], 25.0)
+        self.assertEqual((ranges["dgr_min"], ranges["dgr_max"]), (-25.0, 25.0))
+        self.assertEqual(ranges["chowder_max"], 25)
+        self.assertEqual((ranges["fv_min"], ranges["fv_max"]), (-25, 0))
+        self.assertEqual((ranges["pe_min"], ranges["pe_max"]), (-50.0, 100.0))
+
+    def test_sane_values_are_not_clamped(self):
+        # the widest value of each group of columns is used, whichever column it is in
+        ranges = self._ranges(
+            **{'5y_yield_max': 12.5}, dgr10y_min=-3.0, dgr1y_max=14.0, chowder_max_raw=17.0,
+            fv_min_raw=-9.0, fv_max_raw=8.0, pe_min_raw=2.0, pe_max_raw=44.0,
+        )
+        self.assertEqual(ranges["yield_max"], 12.5)
+        self.assertEqual((ranges["dgr_min"], ranges["dgr_max"]), (-3.0, 14.0))
+        self.assertEqual(ranges["chowder_max"], 17)
+        self.assertEqual((ranges["fv_min"], ranges["fv_max"]), (-9, 8))
+        self.assertEqual((ranges["pe_min"], ranges["pe_max"]), (2.0, 44.0))
+
+    def test_payout_max_default_when_db_has_none(self):
+        self.assertEqual(self._ranges(payout_ratio_max_raw=None)["payout_max"], 100.0)
+        self.assertEqual(self._ranges(payout_ratio_max_raw=87)["payout_max"], 87.0)
+
+    # ── Filter forwarding, validation and escaping ────────────────────
+
+    def test_every_filter_reaches_the_query_in_the_right_position(self):
+        # unique values, so that any two swapped arguments are noticed
+        form = {
+            "min_streak_years": 11, "yield_range_min": 1.5, "yield_range_max": 8.5, "min_dgr": 2.5,
+            "chowder_number": 12, "price_range_min": 13.5, "price_range_max": 214.5, "fair_value": -15,
+            "min_revenue": 16.5, "min_npm": 17.5, "min_cf_per_share": 18.5, "min_roe": 19.5,
+            "pe_range_min": -20.5, "pe_range_max": 21.5, "max_price_per_book_value": 22.5,
+            "max_debt_per_capital_value": 0.5, "max_payout_ratio": 77.5,
+            "excluded_symbols": ["AAPL", "MSFT"], "excluded_sectors": ["Energy"], "excluded_industries": ["Banking"],
+        }
+        for endpoint in ("/filter", "/export.csv"):
+            with self.subTest(endpoint=endpoint):
+                self.mock_mysql.run_filter_query.reset_mock()
+                self.assertEqual(self.client.post(endpoint, data=form).status_code, 200)
+                self.mock_mysql.run_filter_query.assert_called_once_with(*form.values())
+
+    def test_filter_and_export_share_the_same_defaults(self):
+        calls = []
+        for endpoint in ("/filter", "/export.csv"):
+            self.mock_mysql.run_filter_query.reset_mock()
+            self.assertEqual(self.client.post(endpoint).status_code, 200)
+            calls.append(self.mock_mysql.run_filter_query.call_args)
+        self.assertEqual(calls[0], calls[1])
+        self.assertEqual(calls[0].args[17:], ([], [], []))
+
+    def test_invalid_filter_value_is_rejected(self):
+        for endpoint in ("/filter", "/export.csv"):
+            with self.subTest(endpoint=endpoint):
+                self.mock_mysql.run_filter_query.reset_mock()
+                response = self.client.post(endpoint, data={"min_streak_years": "1 OR 1=1"})
+                self.assertEqual(response.status_code, 422)
+                self.mock_mysql.run_filter_query.assert_not_called()
+
+    def test_values_from_the_db_are_escaped(self):
+        payload = "<script>alert(1)</script>"
+        self.mocks['helper_functions'].radar_dict_to_table.return_value = pandas.DataFrame(
+            {"Company": [payload]}, index=[payload]
+        )
+        self.assertNotIn(payload, self.client.post("/filter").text)
+        self.mock_mysql.list_values_of_key_in_db.return_value = [payload]
+        self.app_module.ranges = None
+        self.assertNotIn(payload, self.client.get("/").text)
+
+    def test_human_format_boundaries_and_negatives(self):
+        hf = self.app_module.human_format
+        self.assertEqual(hf(999999), "999,999")
+        self.assertEqual(hf(1e6), "1.00M")
+        self.assertEqual(hf(1e9), "1.00B")
+        self.assertEqual(hf(1e12), "1.00T")
+        self.assertEqual(hf(-2.5e9), "-2.50B")
+        self.assertEqual(hf(0), "0")
+
+    def test_large_number_formatting_ignores_text_and_empty_columns(self):
+        df = pandas.DataFrame({
+            "Text": ["9999999"], "Empty": [float("nan")], "Small": [999999.0], "Large": [1e6], "Negative": [-5e6],
+        })
+        self.assertEqual(set(self.app_module._large_number_formatters(df)), {"Large", "Negative"})
