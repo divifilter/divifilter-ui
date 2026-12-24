@@ -45,7 +45,7 @@ Two tables: `dividend_data_table` (stock data with financial/dividend columns) a
 ## CI/CD
 
 GitHub Actions runs on push to main/master:
-1. Tests + flake8 lint on Python 3.12, 3.13, 3.14
+1. Tests + flake8 lint on Python 3.12, 3.13, 3.14, 3.15
 2. Multi-arch Docker build (amd64/arm64) pushed to DockerHub
 3. Versioned image deployed to Northflank
 

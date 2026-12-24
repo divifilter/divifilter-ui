@@ -1,5 +1,5 @@
 # --- Build stage: install dependencies into an isolated prefix ---
-FROM python:3.14 AS builder
+FROM python:3.15 AS builder
 
 WORKDIR /build
 
@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 # --- Runtime stage: slim image with just the app and its deps ---
 # NOTE: runs as root so uvicorn can bind the privileged port 80 (Northflank forwards to container port 80).
 # To run non-root later, switch uvicorn to an unprivileged port (e.g. 8080) and set the Northflank port to match.
-FROM python:3.14-slim AS runtime
+FROM python:3.15-slim AS runtime
 
 WORKDIR /divifilter
 
