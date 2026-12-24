@@ -86,6 +86,8 @@ class TestMysqlConnection(unittest.TestCase):
         executed_query = self.mock_cursor.execute.call_args[0][0]
         self.assertIn("DISTINCT", executed_query)
         self.assertIn("Symbol", executed_query)
+        # NULL is not a value to choose, it would show up as a "None" option in the dropdowns.
+        self.assertIn("WHERE `Symbol` IS NOT NULL", executed_query)
 
     def test_run_filter_query_no_exclusions(self):
         self.mock_dict_cursor.fetchall.return_value = [
@@ -130,9 +132,10 @@ class TestMysqlConnection(unittest.TestCase):
         executed_query = self.mock_dict_cursor.execute.call_args[0][0]
         executed_params = self.mock_dict_cursor.execute.call_args[0][1]
         # Exclusion columns and placeholders are in the query; the values are bound params, not interpolated.
-        self.assertIn("`Symbol` NOT IN", executed_query)
-        self.assertIn("`Sector` NOT IN", executed_query)
-        self.assertIn("`Industry` NOT IN", executed_query)
+        # Stocks with an unknown (NULL) value are kept, as "NULL NOT IN (...)" alone would drop them.
+        self.assertIn("AND (`Symbol` NOT IN (%s) OR `Symbol` IS NULL)", executed_query)
+        self.assertIn("AND (`Sector` NOT IN (%s) OR `Sector` IS NULL)", executed_query)
+        self.assertIn("AND (`Industry` NOT IN (%s) OR `Industry` IS NULL)", executed_query)
         self.assertIn("AAPL", executed_params)
         self.assertIn("Technology", executed_params)
         self.assertIn("Software", executed_params)

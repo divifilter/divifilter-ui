@@ -102,6 +102,16 @@ class TestMysqlIntegration(unittest.TestCase):
         self.assertEqual(self._filter(excluded_symbols=["BASE"], excluded_sectors=["Technology"],
                                       excluded_industries=["Banking"]), set())
 
+    def test_exclusions_keep_stocks_with_unknown_values(self):
+        self._add_stock("BASE")
+        self._add_stock("NOSECTOR", Sector=None)
+        self._add_stock("NOINDUSTRY", Industry=None)
+        self.assertEqual(self._filter(excluded_sectors=["Energy"]), {"NOSECTOR"})
+        self.assertEqual(self._filter(excluded_industries=["Oil"]), {"NOINDUSTRY"})
+        # an unknown value in one column doesn't protect the stock from the other exclusions
+        self.assertEqual(self._filter(excluded_sectors=["Energy"], excluded_industries=["Oil"]), set())
+        self.assertEqual(self._filter(excluded_symbols=["NOSECTOR"], excluded_sectors=["Energy"]), set())
+
     def test_exclusion_value_can_not_inject_sql(self):
         self._add_stock("BASE")
         self.assertEqual(self._filter(excluded_symbols=["x') OR 1=1; DROP TABLE dividend_data_table; -- 100%"]),
@@ -139,6 +149,12 @@ class TestMysqlIntegration(unittest.TestCase):
         self._add_stock("BASE")
         self._add_stock("SECOND")
         self.assertEqual(sorted(self.db.list_values_of_key_in_db("Symbol")), ["BASE", "SECOND"])
+        self.assertEqual(self.db.list_values_of_key_in_db("Sector"), ["Energy"])
+        self.assertEqual(self.db.list_values_of_key_in_db("Industry"), ["Oil"])
+
+    def test_unknown_values_are_not_listed(self):
+        self._add_stock("BASE")
+        self._add_stock("UNKNOWN", Sector=None, Industry=None)
         self.assertEqual(self.db.list_values_of_key_in_db("Sector"), ["Energy"])
         self.assertEqual(self.db.list_values_of_key_in_db("Industry"), ["Oil"])
 
