@@ -18,7 +18,7 @@ MarkupSafe==3.0.4
 numpy==2.5.5
 opentelemetry-api==1.46.2
 pandas==3.1.2
-parse_it==2026.12.24.14.59
+parse_it==2026.12.24.15.35
 pydantic==2.14.4
 pydantic_core==2.50.5
 pyhcl==0.4.5
