@@ -15,7 +15,7 @@ httpx==0.29.0
 idna==3.22
 Jinja2==3.1.6
 MarkupSafe==3.0.4
-numpy==2.5.5
+numpy==2.6.0
 opentelemetry-api==1.46.2
 pandas==3.1.2
 parse_it==2026.12.28.7.19
